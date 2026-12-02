@@ -1,0 +1,92 @@
+use itertools::iproduct;
+use std::{collections::HashMap, fs, path::absolute};
+
+use anyhow::Result;
+
+fn prep_map(lines: &Vec<&str>) -> HashMap<(i32, i32), char> {
+    let mut floor_map: HashMap<(i32, i32), char> = HashMap::new();
+
+    for (y, line) in lines.iter().enumerate() {
+        for (x, char) in line.char_indices() {
+            if char == '@' {
+                floor_map.insert((x as i32, y as i32), char);
+            }
+        }
+    }
+
+    floor_map
+}
+
+fn find_removables(floor_map: &HashMap<(i32, i32), char>) -> Vec<(i32, i32, usize)> {
+    // Oh look, another functional programming hellscape!
+    // ...Listen, I just find these fun to write. They're definitely
+    // not the *best* way to handle everything.
+
+    // On the other hand, this particular puzzle lends itself to this sort of approach:
+    // We have a grid of characters. We want to transform that into a grid of numbers
+    // (how many rolls each roll is touching), and then count how many elements of *that*
+    // grid are less than 4. So, easy enough to do.
+
+    floor_map
+        // Iterate over all the key-value pairs
+        .iter()
+        // Count how many rolls each roll is touching, which is its own (somewhat involved) function.
+        .map(|((x, y), _)| {
+            (
+                *x,
+                *y,
+                // Get the coordinates of all the surrounding "tiles" by way of the cartesian product.
+                iproduct!((x - 1)..(x + 2), (y - 1)..(y + 2))
+                    // The cartesian product also includes the middle tile itself, so discard that.
+                    .filter(|(offset_x, offset_y)| offset_x != x || offset_y != y)
+                    // Discard any of the surrounding tiles that don't contain another roll
+                    .filter(|(offset_x, offset_y)| floor_map.contains_key(&(*offset_x, *offset_y)))
+                    // And count how many we have left
+                    .count(),
+            )
+        })
+        // So that terrifying map() call has transformed our original grid of characters into a
+        // grid of numbers that indicates how many rolls each tile is touching.
+        // That done, we just discard any tile with more than 3 occupied neighbors...
+        .filter(|(_, _, occupied_slots)| *occupied_slots < 4)
+        .collect()
+}
+
+fn part1(input_lines: &Vec<&str>) -> Result<usize> {
+    let floor_map = prep_map(input_lines);
+
+    let result = find_removables(&floor_map).len();
+
+    Ok(result)
+}
+
+fn part2(input_lines: &Vec<&str>) -> Result<usize> {
+    let mut floor_map = prep_map(input_lines);
+    let mut result = 0;
+
+    loop {
+        let these_moves: Vec<(i32, i32, usize)> = find_removables(&floor_map);
+
+        if these_moves.is_empty() {
+            break;
+        }
+
+        result += these_moves.len();
+
+        for (x, y, _) in these_moves {
+            floor_map.remove(&(x, y));
+        }
+    }
+
+    Ok(result)
+}
+
+fn main() -> Result<()> {
+    let input_string = fs::read_to_string(absolute("../input_files/day04.input.txt")?)?;
+    let input_lines: Vec<&str> = input_string.lines().collect();
+
+    println!("{}", part1(&input_lines)?);
+    println!("{}", part2(&input_lines)?);
+
+    Ok(())
+}

@@ -1,0 +1,4 @@
+*.txt
+.mypy_cache
+.venv
+rust
