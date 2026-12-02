@@ -6,17 +6,19 @@ use std::{
     collections::HashMap,
 };
 
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 
 fn part1(input: &str) -> Result<usize> {
     let color_positions: HashMap<char, usize> =
-        "roygbv".char_indices().map(|x| (x.1, x.0)).collect();
+        "roygbv".char_indices().map(|(i, c)| (c, i)).collect();
 
     let mut distance_traveled = 0;
     let mut current_pos = 0;
 
     for next_color in input.chars() {
-        let next_pos = *color_positions.get(&next_color).unwrap();
+        let next_pos = *color_positions
+            .get(&next_color)
+            .ok_or_else(|| anyhow!("{} isn't a color!", next_color))?;
 
         let this_move = match current_pos.cmp(&next_pos) {
             Ordering::Less => next_pos - current_pos,
@@ -32,11 +34,11 @@ fn part1(input: &str) -> Result<usize> {
 }
 
 fn part2(input: &str) -> Result<usize> {
-    let color_sort: HashMap<char, usize> = "oygbvr".char_indices().map(|x| (x.1, x.0)).collect();
+    let color_sort: HashMap<char, usize> = "oygbvr".char_indices().map(|(i, c)| (c, i)).collect();
 
     let mut input_chars: Vec<char> = input.chars().collect();
-    input_chars.sort_by_key(|x| Reverse(color_sort.get(x).unwrap()));
-    let final_string: String = input_chars.iter().collect();
+    input_chars.sort_by_key(|x| Reverse(color_sort.get(x)));
+    let final_string: String = input_chars.into_iter().collect();
     let result = part1(&final_string)?;
 
     Ok(result)
@@ -44,7 +46,7 @@ fn part2(input: &str) -> Result<usize> {
 
 fn main() -> Result<()> {
     let input = fs::read_to_string(absolute("input_files/day02.input.txt")?)?;
-    let line: &str = input.split_terminator('\n').next().unwrap();
+    let line: &str = input.lines().next().expect("Input, anyone?");
 
     let now = Instant::now();
     let part1_result = part1(line)?;
