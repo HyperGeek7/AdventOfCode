@@ -11,7 +11,7 @@ fn locate_trees(input: &[&str]) -> HashSet<(usize, usize)> {
         .enumerate()
         .flat_map(|(y, line)| {
             line.char_indices()
-                .filter_map(move |(x, c)| if c == '#' { Some((x, y)) } else { None })
+                .filter_map(move |(x, c)| (c == '#').then_some((x, y)))
         })
         .collect()
 }
@@ -28,24 +28,21 @@ fn part1(input: &[&str]) -> usize {
     tree_coords
         .iter()
         // We want consider all possible pairs of coordinates
-        .combinations(2)
-        // combinations(2) is guaranteed to return Vecs of length 2,
-        // but for the sake of readability, let's grab them and make tuples.
-        .map(|x| (x[0], x[1]))
+        .array_combinations::<2>()
+        // Deref these to avoid all the downstream derefs we did in the last version.
+        .map(|[a, b]| (*a, *b))
         .filter_map(|((x1, y1), (x2, y2))| {
             // A square means the difference of the sides must be equal.
-            if x1.abs_diff(*x2) == y1.abs_diff(*y2)
+            (x1.abs_diff(x2) == y1.abs_diff(y2)
                 // And it only counts if the other two corners both exist.
-                && tree_coords.contains(&(*x1, *y2))
-                && tree_coords.contains(&(*x2, *y1))
-            {
+                && tree_coords.contains(&(x1, y2))
+                && tree_coords.contains(&(x2, y1)))
+            .then_some({
                 // To eliminate duplicates, we need to sort our set of corners.
                 let mut coord_set = [(x1, y1), (x1, y2), (x2, y1), (x2, y2)];
                 coord_set.sort();
-                Some(coord_set)
-            } else {
-                None
-            }
+                coord_set
+            })
         })
         // Let itertools filter out our dupes...
         .unique()
@@ -60,22 +57,17 @@ fn part2(input: &[&str]) -> usize {
 
     tree_coords
         .iter()
+        // Array combinations has a reliable order.
+        // We can rely on this downstream, but it absolutely requires
+        // that the points in a predictable, ascending sort first.
         .sorted()
-        .combinations(2)
-        .map(|x| (x[0], x[1]))
+        .array_combinations::<2>()
+        .map(|[a, b]| (*a, *b))
         // To make some subtraction less painful later, we want to guarantee that
         // "point 2" is neither above nor to the left of "point 1".
-        .filter(|((x1, y1), (x2, y2))| *x1 <= *x2 && *y1 <= *y2)
+        .filter(|((x1, y1), (x2, y2))| x1 <= x2 && y1 <= y2)
         .filter_map(|((x1, y1), (x2, y2))| {
             // Alright, fiesta time.
-
-            // Go ahead and copy these to owned variables.
-            // This probably wastes some time and memory,
-            // but they're usizes - I *think* my machine can handle it.
-            let x1 = x1.to_owned();
-            let y1 = y1.to_owned();
-            let x2 = x2.to_owned();
-            let y2 = y2.to_owned();
 
             // The filter we did earlier means these subtractions are always safe.
             let x_diff = x2 - x1;
