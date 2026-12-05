@@ -1,11 +1,12 @@
-use std::collections::HashSet;
 use std::fs;
-use std::time::Instant;
+use std::{collections::HashSet, str::FromStr};
 
-use anyhow::Result;
-use fancy_regex::Regex;
+use anyhow::{Context, Result};
 
-#[derive(Debug)]
+mod util;
+use crate::util::time_function;
+
+#[derive(Debug, Clone, Copy)]
 enum Button {
     Append(usize),
     Mult(usize),
@@ -15,54 +16,50 @@ enum Button {
     Bksp,
 }
 
-impl Button {
-    fn new(label: &str) -> Result<Button> {
-        let label = label.trim_matches(['[', ']']);
+impl FromStr for Button {
+    type Err = anyhow::Error;
 
-        let mult_regex = Regex::new(r"\*([0-9]+)")?;
-        let div_regex = Regex::new(r"/([0-9]+)")?;
-        let repl_regex = Regex::new(r"([0-9]+)->([0-9]+)")?;
+    fn from_str(label: &str) -> Result<Button> {
+        let label = label.trim_matches(['[', ']']);
 
         if label == "oct" {
             Ok(Button::Oct)
         } else if label == "bksp" {
             Ok(Button::Bksp)
-        } else if let Some(matches) = mult_regex.captures(label)? {
-            let x = matches.get(1).unwrap();
-            Ok(Button::Mult(x.as_str().parse()?))
-        } else if let Some(matches) = div_regex.captures(label)? {
-            let x = matches.get(1).unwrap();
-            Ok(Button::Div(x.as_str().parse()?))
-        } else if let Some(matches) = repl_regex.captures(label)? {
-            let x = matches.get(1).unwrap();
-            let y = matches.get(2).unwrap();
-            Ok(Button::Repl(x.as_str().parse()?, y.as_str().parse()?))
+        } else if let Some(x) = label.strip_prefix('*') {
+            Ok(Button::Mult(x.parse()?))
+        } else if let Some(x) = label.strip_prefix('/') {
+            Ok(Button::Div(x.parse()?))
+        } else if let Some((x, y)) = label.split_once("->") {
+            Ok(Button::Repl(x.parse()?, y.parse()?))
         } else {
             Ok(Button::Append(label.parse()?))
         }
     }
+}
 
-    fn push(&self, input: usize) -> usize {
+impl Button {
+    fn press(&self, input: usize) -> Option<usize> {
         match self {
-            Button::Append(x) => (input * 10) + x,
-            Button::Mult(x) => input * x,
-            Button::Div(x) => input / x,
+            Button::Append(x) => Some((input * 10) + x),
+            Button::Mult(x) => Some(input * x),
+            Button::Div(x) => Some(input / x),
             Button::Repl(from, to) => input
                 .to_string()
                 .replace(&from.to_string(), &to.to_string())
                 .parse()
-                .unwrap(),
-            Button::Oct => format!("{input:o}").parse().unwrap(),
-            Button::Bksp => input / 10,
+                .ok(),
+            Button::Oct => format!("{input:o}").parse().ok(),
+            Button::Bksp => Some(input / 10),
         }
     }
 }
 
-fn part1(input: &str) -> usize {
+fn part1(input: &str) -> Result<usize> {
     let buttons: Vec<Button> = input
         .split(' ')
-        .map(|label| Button::new(label).unwrap())
-        .collect();
+        .map(str::parse)
+        .collect::<Result<Vec<Button>>>()?;
 
     let mut all_possibilities: HashSet<usize> = HashSet::new();
 
@@ -70,22 +67,23 @@ fn part1(input: &str) -> usize {
     for _round in 0..3 {
         current_possibilities = current_possibilities
             .iter()
-            .flat_map(|possibility| buttons.iter().map(|button| button.push(*possibility)))
-            .collect();
-        all_possibilities = all_possibilities
-            .union(&current_possibilities)
-            .copied()
-            .collect();
+            .flat_map(|possibility| 
+                buttons.iter().map(|button| 
+                    button.press(*possibility).with_context(|| format!("Pressing button {button:#?} with input {} failed!", *possibility))
+                )
+            )
+            .collect::<Result<HashSet<usize>>>()?;
+        all_possibilities.extend(&current_possibilities);
     }
 
-    all_possibilities.iter().sum()
+    Ok(all_possibilities.iter().sum())
 }
 
-fn part2(input: &str) -> usize {
+fn part2(input: &str) -> Result<usize> {
     let buttons: Vec<Button> = input
         .split(' ')
-        .map(|label| Button::new(label).unwrap())
-        .collect();
+        .map(str::parse)
+        .collect::<Result<Vec<Button>>>()?;
 
     let mut all_possibilities: HashSet<usize> = HashSet::new();
 
@@ -95,39 +93,31 @@ fn part2(input: &str) -> usize {
             .iter()
             .flat_map(|possibility| {
                 buttons.iter().map(|button| {
-                    let output = button.push(*possibility);
-                    if output > 9999 { *possibility } else { output }
+                    let output = button.press(*possibility).with_context(|| format!("Pressing button {button:#?} with input {} failed!", *possibility))?;
+                    if output > 9999 { Ok(*possibility) } else { Ok(output) }
                 })
             })
-            .collect();
+            .collect::<Result<HashSet<usize>>>()?;
 
-        if current_possibilities.difference(&all_possibilities).count() == 0 {
+        if current_possibilities.is_subset(&all_possibilities) {
             break;
         }
 
-        all_possibilities = all_possibilities
-            .union(&current_possibilities)
-            .copied()
-            .collect();
+        all_possibilities.extend(&current_possibilities);
     }
 
-    all_possibilities.iter().sum()
+    Ok(all_possibilities.iter().sum())
 }
 
 fn main() -> Result<()> {
     let input = fs::read_to_string("input_files/day05.input.txt")?;
-    let line: &str = input.lines().next().expect("No input?");
+    let line: &str = input.lines().next().context("No input?")?;
 
-    let now = Instant::now();
-    let part1_result = part1(line);
-    let part1_time = now.elapsed().as_secs_f64();
+    let (part1_result, part1_time) = time_function(|| part1(line));
+    let (part2_result, part2_time) = time_function(|| part2(line));
 
-    let now = Instant::now();
-    let part2_result = part2(line);
-    let part2_time = now.elapsed().as_secs_f64();
-
-    println!("Part 1 result: {part1_result}, took {part1_time} seconds");
-    println!("Part 2 result: {part2_result}, took {part2_time} seconds");
+    println!("Part 1 result: {}, took {part1_time} seconds", part1_result?);
+    println!("Part 2 result: {}, took {part2_time} seconds", part2_result?);
 
     Ok(())
 }
