@@ -2,24 +2,23 @@ use std::fs;
 use std::path::absolute;
 use std::time::Instant;
 
-use anyhow::{Result, anyhow};
-use itertools::Itertools;
+use anyhow::{Context, Result};
 
-fn chunk_compare(input: &str, i: usize) -> bool {
-    let (candidate, _) = input.split_at(i);
-    let mut candidate = candidate.to_string();
-    for chunk in input.chars().chunks(i).into_iter().map(|x| x.collect_vec()) {
+fn chunk_compare(input: &[u8], i: usize) -> bool {
+    let mut candidate = input[..i].to_vec();
+    for chunk in input.chunks(i) {
         if candidate.len() > chunk.len() {
-            candidate.truncate(chunk.len());
+            candidate = candidate[..chunk.len()].to_vec();
         }
 
-        let next_chars: Vec<Option<char>> = candidate
-            .char_indices()
-            .map(|(j, c)| {
-                let compare_char = chunk[j];
-                if compare_char == '?' {
+        let next_chars: Vec<Option<u8>> = candidate
+            .iter()
+            .enumerate()
+            .map(|(char_pos, &c)| {
+                let compare_char = chunk[char_pos];
+                if compare_char == b'?' {
                     Some(c)
-                } else if c == '?' {
+                } else if c == b'?' {
                     Some(compare_char)
                 } else {
                     (c == compare_char).then_some(c)
@@ -27,7 +26,7 @@ fn chunk_compare(input: &str, i: usize) -> bool {
             })
             .collect();
 
-        if next_chars.iter().any(|x| x.is_none()) {
+        if next_chars.iter().any(Option::is_none) {
             return false;
         }
 
@@ -40,16 +39,24 @@ fn chunk_compare(input: &str, i: usize) -> bool {
 fn part1(input: &[&str]) -> Result<usize> {
     input
         .iter()
-        .map(|x| (1..=x.len()).find(|i| chunk_compare(x, *i)))
-        .map(|x| x.ok_or_else(|| anyhow!("Found no answer!")))
+        .enumerate()
+        .map(|(line_no, line)| {
+            (
+                line_no,
+                (1..=line.len()).find(|i| chunk_compare(line.as_bytes(), *i)),
+            )
+        })
+        .map(|(line_no, answer)| {
+            answer.with_context(|| format!("Found no answer on line {line_no}"))
+        })
         .sum()
 }
 
 fn part2(input: &[&str]) -> Result<usize> {
     let input = input.join("");
     (1..=input.len())
-        .find(|i| chunk_compare(&input, *i))
-        .ok_or_else(|| anyhow!("Found no answer!"))
+        .find(|i| chunk_compare(input.as_bytes(), *i))
+        .with_context(|| "Found no answer!")
 }
 
 fn main() -> Result<()> {
@@ -64,14 +71,8 @@ fn main() -> Result<()> {
     let part2_result = part2(&lines)?;
     let part2_time = now.elapsed().as_secs_f64();
 
-    println!(
-        "Part 1 result: {}, took {} seconds",
-        part1_result, part1_time
-    );
-    println!(
-        "Part 2 result: {}, took {} seconds",
-        part2_result, part2_time
-    );
+    println!("Part 1 result: {part1_result}, took {part1_time} seconds");
+    println!("Part 2 result: {part2_result}, took {part2_time} seconds");
 
     Ok(())
 }
