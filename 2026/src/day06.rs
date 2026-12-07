@@ -51,41 +51,40 @@ fn part1(mut nodes: HashMap<usize, HashSet<usize>>) -> Result<usize> {
     }
 }
 
-const RIGHT: [i8; 2] = [1, 0];
-const DOWN: [i8; 2] = [0, 1];
-const LEFT: [i8; 2] = [-1, 0];
-const UP: [i8; 2] = [0, -1];
-const MOVE_ORDER: [[i8; 2]; 4] = [RIGHT, DOWN, LEFT, UP];
+const RIGHT: [i32; 2] = [1, 0];
+const DOWN: [i32; 2] = [0, 1];
+const LEFT: [i32; 2] = [-1, 0];
+const UP: [i32; 2] = [0, -1];
+const MOVE_ORDER: [[i32; 2]; 4] = [RIGHT, DOWN, LEFT, UP];
 
-fn add_coords(coord: [usize; 2], direction: &[i8; 2]) -> Result<[usize; 2]> {
+fn add_coords(coord: [i32; 2], direction: [i32; 2]) -> Result<[i32; 2]> {
     coord
         .into_iter()
         .zip(direction)
-        .map(|(a, b)| (a as i8 + *b) as usize)
+        .map(|(a, b)| a + b)
         .collect_array::<2>()
         .with_context(|| format!("Couldn't add {direction:?} to {coord:?}."))
 }
 
-fn get_node<'a>(
-    nodes: &'a HashMap<usize, HashSet<usize>>,
-    i: &usize,
-) -> Result<&'a HashSet<usize>> {
+fn get_node(
+    nodes: &HashMap<usize, HashSet<usize>>,
+    i: usize,
+) -> Result<& HashSet<usize>> {
     nodes
-        .get(i)
+        .get(&i)
         .with_context(|| format!("Couldn't find node {i}"))
 }
 
-fn part2(nodes: HashMap<usize, HashSet<usize>>) -> Result<String> {
-    let mut node_coords: HashMap<usize, [usize; 2]> = HashMap::new();
+fn part2(nodes: &HashMap<usize, HashSet<usize>>) -> Result<String> {
+    let mut node_coords: HashMap<usize, [i32; 2]> = HashMap::new();
     let mut reducing_nodes = nodes.clone();
 
     let mut this_node = *nodes
         .iter()
-        .filter_map(|(node, connected_nodes)| (connected_nodes.len() == 2).then_some(node))
-        .next()
+        .find_map(|(node, connected_nodes)| (connected_nodes.len() == 2).then_some(node))
         .context("This grid has no corners!")?;
-    let mut y = 0_usize;
-    let mut x = 0_usize;
+    let mut y = 0;
+    let mut x = 0;
 
     println!("Begin at {this_node}");
 
@@ -93,7 +92,7 @@ fn part2(nodes: HashMap<usize, HashSet<usize>>) -> Result<String> {
     // I know unwrap is naughty, but if the cycle iterator has run out of elements,
     // I have *so many questions*.
     let mut moving_dir = moves_in_order.next().unwrap();
-    while reducing_nodes.len() > 0 {
+    while !reducing_nodes.is_empty() {
         let outer_ring: HashMap<usize, HashSet<usize>> = reducing_nodes
             .iter()
             .filter(|(_, v)| v.iter().filter(|&x| reducing_nodes.contains_key(x)).count() < 4)
@@ -155,7 +154,7 @@ fn part2(nodes: HashMap<usize, HashSet<usize>>) -> Result<String> {
                 }
             }
 
-            [x, y] = add_coords([x, y], moving_dir)?;
+            [x, y] = add_coords([x, y], *moving_dir)?;
 
             if ring_out {
                 // Finish the loop so we're at top-left.
@@ -164,7 +163,7 @@ fn part2(nodes: HashMap<usize, HashSet<usize>>) -> Result<String> {
                 }
             }
 
-            if get_node(&nodes, &this_node)?
+            if get_node(nodes, this_node)?
                 .iter()
                 .filter(|&a| reducing_nodes.contains_key(a))
                 .count()
@@ -188,7 +187,7 @@ fn part2(nodes: HashMap<usize, HashSet<usize>>) -> Result<String> {
                     // This is diagonally down-right from our current position, which means it's the only
                     // shared neighbor between our two neighbors on the current ring that isn't us.
 
-                    let ring_neighbors: Vec<&HashSet<usize>> = get_node(&nodes, &this_node)?
+                    let ring_neighbors: Vec<&HashSet<usize>> = get_node(nodes, this_node)?
                         .iter()
                         .filter_map(|a| if outer_ring.contains_key(a) {
                             nodes.get(a)
@@ -268,18 +267,18 @@ fn part2(nodes: HashMap<usize, HashSet<usize>>) -> Result<String> {
 
     [node1_x, node1_y] = node_coords.get(&1).copied().context("Node 1 where?!")?;
 
-    let x_offset: i32 = 47 - node1_x as i32;
-    let y_offset: i32 = 30 - node1_y as i32;
+    let x_offset: i32 = 47 - node1_x;
+    let y_offset: i32 = 30 - node1_y;
 
     // Final check: if these don't match the puzzle writeup,
     // the answer *cannot* be correct.
-    println!("Node 1 is at {},{}", node1_x as i32 + x_offset, node1_y as i32 + y_offset);
-    println!("Node 2 is at {},{}", node2_x as i32 + x_offset, node2_y as i32 + y_offset);
-    println!("Node 3 is at {},{}", node3_x as i32 + x_offset, node3_y as i32 + y_offset);
+    println!("Node 1 is at {},{}", node1_x + x_offset, node1_y + y_offset);
+    println!("Node 2 is at {},{}", node2_x + x_offset, node2_y + y_offset);
+    println!("Node 3 is at {},{}", node3_x + x_offset, node3_y + y_offset);
 
     let [node2026_x, node2026_y] = node_coords.get(&2026).copied().context("Node 2026 where?!")?;
 
-    Ok(format!("{},{}", node2026_x as i32 + x_offset, node2026_y as i32 + y_offset))
+    Ok(format!("{},{}", node2026_x + x_offset, node2026_y + y_offset))
 }
 
 fn main() -> Result<()> {
@@ -288,7 +287,7 @@ fn main() -> Result<()> {
     let nodes = build_grid(&lines)?;
 
     let (part1_result, part1_time) = time_function(|| part1(nodes.clone()));
-    let (part2_result, part2_time) = time_function(|| part2(nodes));
+    let (part2_result, part2_time) = time_function(|| part2(&nodes));
 
     println!(
         "Part 1 result: {}, took {part1_time} seconds",
