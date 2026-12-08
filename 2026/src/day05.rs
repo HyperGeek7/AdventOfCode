@@ -67,11 +67,16 @@ fn part1(input: &str) -> Result<usize> {
     for _round in 0..3 {
         current_possibilities = current_possibilities
             .iter()
-            .flat_map(|possibility| 
-                buttons.iter().map(|button| 
-                    button.press(*possibility).with_context(|| format!("Pressing button {button:#?} with input {} failed!", *possibility))
-                )
-            )
+            .flat_map(|possibility| {
+                buttons.iter().map(|button| {
+                    button.press(*possibility).with_context(|| {
+                        format!(
+                            "Pressing button {button:#?} with input {} failed!",
+                            *possibility
+                        )
+                    })
+                })
+            })
             .collect::<Result<HashSet<usize>>>()?;
         all_possibilities.extend(&current_possibilities);
     }
@@ -93,8 +98,17 @@ fn part2(input: &str) -> Result<usize> {
             .iter()
             .flat_map(|possibility| {
                 buttons.iter().map(|button| {
-                    let output = button.press(*possibility).with_context(|| format!("Pressing button {button:#?} with input {} failed!", *possibility))?;
-                    if output > 9999 { Ok(*possibility) } else { Ok(output) }
+                    let output = button.press(*possibility).with_context(|| {
+                        format!(
+                            "Pressing button {button:#?} with input {} failed!",
+                            *possibility
+                        )
+                    })?;
+                    if output > 9999 {
+                        Ok(*possibility)
+                    } else {
+                        Ok(output)
+                    }
                 })
             })
             .collect::<Result<HashSet<usize>>>()?;
@@ -116,8 +130,14 @@ fn main() -> Result<()> {
     let (part1_result, part1_time) = time_function(|| part1(line));
     let (part2_result, part2_time) = time_function(|| part2(line));
 
-    println!("Part 1 result: {}, took {part1_time} seconds", part1_result?);
-    println!("Part 2 result: {}, took {part2_time} seconds", part2_result?);
+    println!(
+        "Part 1 result: {}, took {part1_time} seconds",
+        part1_result?
+    );
+    println!(
+        "Part 2 result: {}, took {part2_time} seconds",
+        part2_result?
+    );
 
     Ok(())
 }
