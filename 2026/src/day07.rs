@@ -56,7 +56,6 @@ impl Location {
                 if let Some((a_x, a_y)) = Self::get_coords(a, locations)
                     && let Some((b_x, b_y)) = Self::get_coords(b, locations)
                 {
-                    
                     let my_x = a_x.midpoint(b_x);
                     let my_y = a_y.midpoint(b_y);
                     Some((my_x, my_y))
@@ -105,7 +104,7 @@ fn part2(all_locations: &mut HashMap<String, Vec<Location>>) -> Result<String> {
         Ok(format!("{x_x},{x_y}"))
     } else {
         Err(anyhow!("X does not mark the spot!"))
-    }   
+    }
 }
 
 fn main() -> Result<()> {
